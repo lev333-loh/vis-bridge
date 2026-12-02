@@ -1,36 +1,20 @@
 # VisBridge
 
-Лёгкий Android-мост для живого аудиовизуализатора в `omalauncher`: передаёт не сам звук, а 24 FFT-полосы (`[0.0..1.0]`) по локальному WebSocket `ws://127.0.0.1:18765`.
+Lightweight Android companion bridge for a real-time 60 FPS audio spectrum visualizer widget (`visualizer.owl`) in **omalauncher**.
 
-## Режимы работы
+Instead of streaming raw audio PCM, VisBridge computes 24 log-spaced FFT bands (`[0.0..1.0]`) and streams compact JSON frames over a local WebSocket (`ws://127.0.0.1:18765`).
 
-1. **Visualizer (сессия 0)** — системный `android.media.audiofx.Visualizer(0)`, требует только разрешение на микрофон (`RECORD_AUDIO`), работает без диалога «Запись экрана».
-2. **Playback Capture (Android 10+)** — `AudioPlaybackCapture` через `MediaProjection` + встроенный Radix-2 FFT. Запасной вариант, если прошивка (например с Dolby Atmos) обнуляет `Visualizer(0)`.
+## Features
 
-## Сборка APK через GitHub Actions
+- **Two capture modes:**
+  1. **Visualizer (session 0)** — uses `android.media.audiofx.Visualizer(0)` (`RECORD_AUDIO`, no screen-capture dialog).
+  2. **Playback Capture (Android 10+)** — `AudioPlaybackCapture` + built-in Radix-2 FFT fallback if ROM audio effects (e.g. Dolby) mute `Visualizer(0)`.
+- **Theme sync:** automatically syncs colors with the active **Omarchy** launcher theme (with Material You dynamic colors fallback).
+- **Quick Settings Tile & adaptive monochrome icon.**
+- **Languages:** English (`en`), Russian (`ru`), Ukrainian (`uk`), Chinese (`zh`).
 
-1. Создай пустой репозиторий на GitHub (публичный или приватный).
-2. Залей туда содержимое этой папки:
-   ```bash
-   cd /root/vis-bridge
-   git init -b main
-   git add .
-   git commit -m "Initial VisBridge"
-   git remote add origin https://github.com/<твой-логин>/<имя-репо>.git
-   git push -u origin main
-   ```
-3. Открой вкладку **Actions** в репозитории → последний запуск **Build Debug APK** → скачай артефакт **`vis-bridge-debug-apk`** (`app-debug.apk`) и установи на телефон.
+## Install
 
-## Виджет для `omalauncher`
-
-Готовый файл лежит в `visualizer.owl` (уже проверен с живым WebSocket через `owl-check`):
-- Тап по полосе открывает текущий плеер (`media("open")`).
-- Если мост не запущен, в правом верхнем углу появляется маленький бейдж `WS` — тап по нему открывает `VisBridge`.
-
-Чтобы поставить виджет на рабочий стол, скопируй его в `~/.config/omalauncher/widgets/` (вместо `market-igoruuu-visualizer.owl` или рядом).
-
-## Быстрая проверка виджета с тестовым сервером
-
-```bash
-python3 /root/vis-bridge/test_ws.py
-```
+1. Download `VisBridge.apk` from [Releases](https://github.com/lev333-loh/vis-bridge/releases) and install it on your phone.
+2. Place `visualizer.owl` into `~/.config/omalauncher/widgets/`.
+3. Open **VisBridge**, pick your capture mode, and tap **Start bridge**.

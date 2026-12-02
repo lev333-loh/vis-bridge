@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">VisBridge</string>
+    <string name="subtitle">Локальний WebSocket · ws://127.0.0.1:18765</string>
+    <string name="capture_mode">Режим захоплення звуку</string>
+    <string name="mode_visualizer">Visualizer (0)</string>
+    <string name="mode_capture">Playback Capture</string>
+    <string name="mode_hint">Visualizer працює без запиту запису екрана. Якщо на прошивці (напр. з Dolby) смуги мовчать — перемкни на Playback Capture.</string>
+    <string name="status_stopped">Зупинено</string>
+    <string name="status_visualizer">Працює · Visualizer (0)</string>
+    <string name="status_capture">Працює · Playback Capture</string>
+    <string name="clients_fmt">Підключено віджетів: %1$d</string>
+    <string name="btn_start">Запустити міст</string>
+    <string name="btn_stop">Зупинити</string>
+    <string name="err_mic">Потрібен дозвіл на мікрофон для Visualizer (0), або обери Playback Capture.</string>
+    <string name="err_capture_cancel">Захоплення аудіо скасовано.</string>
+    <string name="notif_title">VisBridge активний</string>
+    <string name="notif_channel">Аудіоміст для візуалізатора</string>
+    <string name="notif_stop">Зупинити</string>
+    <string name="tile_label">VisBridge</string>
+    <string name="theme_omarchy">Тема: Omarchy (%1$s)</string>
+    <string name="theme_material">Тема: Material You</string>
+</resources>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">VisBridge</string>
+    <string name="subtitle">本地 WebSocket · ws://127.0.0.1:18765</string>
+    <string name="capture_mode">音频捕获模式</string>
+    <string name="mode_visualizer">Visualizer (0)</string>
+    <string name="mode_capture">Playback Capture</string>
+    <string name="mode_hint">Visualizer 无需屏幕录制授权。如果因系统音效（如 Dolby）导致频谱条不动，请切换到 Playback Capture。</string>
+    <string name="status_stopped">已停止</string>
+    <string name="status_visualizer">运行中 · Visualizer (0)</string>
+    <string name="status_capture">运行中 · Playback Capture</string>
+    <string name="clients_fmt">已连接小组件：%1$d</string>
+    <string name="btn_start">启动桥接</string>
+    <string name="btn_stop">停止</string>
+    <string name="err_mic">Visualizer (0) 需要麦克风权限，或改用 Playback Capture。</string>
+    <string name="err_capture_cancel">已取消音频捕获。</string>
+    <string name="notif_title">VisBridge 运行中</string>
+    <string name="notif_channel">频谱小组件音频桥接</string>
+    <string name="notif_stop">停止</string>
+    <string name="tile_label">VisBridge</string>
+    <string name="theme_omarchy">主题：Omarchy (%1$s)</string>
+    <string name="theme_material">主题：Material You</string>
+</resources>
