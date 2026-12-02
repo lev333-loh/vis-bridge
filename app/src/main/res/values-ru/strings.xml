@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">VisBridge</string>
+    <string name="subtitle">Локальный WebSocket · ws://127.0.0.1:18765</string>
+    <string name="capture_mode">Режим захвата звука</string>
+    <string name="mode_visualizer">Visualizer (0)</string>
+    <string name="mode_capture">Playback Capture</string>
+    <string name="mode_hint">Visualizer работает без окна записи экрана. Если на прошивке (напр. с Dolby) полосы молчат — переключи на Playback Capture.</string>
+    <string name="status_stopped">Остановлен</string>
+    <string name="status_visualizer">Работает · Visualizer (0)</string>
+    <string name="status_capture">Работает · Playback Capture</string>
+    <string name="clients_fmt">Подключено виджетов: %1$d</string>
+    <string name="btn_start">Запустить мост</string>
+    <string name="btn_stop">Остановить</string>
+    <string name="err_mic">Нужно разрешение на микрофон для Visualizer (0). Либо выбери Playback Capture.</string>
+    <string name="err_capture_cancel">Захват аудио отменён.</string>
+    <string name="notif_title">VisBridge активен</string>
+    <string name="notif_channel">Аудиомост для визуализатора</string>
+    <string name="notif_stop">Остановить</string>
+    <string name="tile_label">VisBridge</string>
+</resources>

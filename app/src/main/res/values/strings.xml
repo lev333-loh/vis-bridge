@@ -1,3 +1,20 @@
 <resources>
     <string name="app_name">VisBridge</string>
+    <string name="subtitle">Local WebSocket · ws://127.0.0.1:18765</string>
+    <string name="capture_mode">Audio capture mode</string>
+    <string name="mode_visualizer">Visualizer (0)</string>
+    <string name="mode_capture">Playback Capture</string>
+    <string name="mode_hint">Visualizer needs no screen-capture prompt. If bars stay flat on your ROM (e.g. with Dolby), switch to Playback Capture.</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_visualizer">Running · Visualizer (0)</string>
+    <string name="status_capture">Running · Playback Capture</string>
+    <string name="clients_fmt">Connected widgets: %1$d</string>
+    <string name="btn_start">Start bridge</string>
+    <string name="btn_stop">Stop</string>
+    <string name="err_mic">Microphone permission is needed for Visualizer (0), or pick Playback Capture.</string>
+    <string name="err_capture_cancel">Audio capture cancelled.</string>
+    <string name="notif_title">VisBridge active</string>
+    <string name="notif_channel">Audio bridge for visualizer</string>
+    <string name="notif_stop">Stop</string>
+    <string name="tile_label">VisBridge</string>
 </resources>

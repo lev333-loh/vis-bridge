@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 5 rounded spectrum bars centered inside the 66dp safe zone -->
+    <path
+        android:fillColor="#E2D7C8"
+        android:pathData="M31,48 a3,3 0 0 1 6,0 v18 a3,3 0 0 1 -6,0 z" />
+    <path
+        android:fillColor="#E2D7C8"
+        android:pathData="M41,38 a3,3 0 0 1 6,0 v28 a3,3 0 0 1 -6,0 z" />
+    <path
+        android:fillColor="#E2D7C8"
+        android:pathData="M51,31 a3,3 0 0 1 6,0 v35 a3,3 0 0 1 -6,0 z" />
+    <path
+        android:fillColor="#E2D7C8"
+        android:pathData="M61,41 a3,3 0 0 1 6,0 v25 a3,3 0 0 1 -6,0 z" />
+    <path
+        android:fillColor="#E2D7C8"
+        android:pathData="M71,52 a3,3 0 0 1 6,0 v14 a3,3 0 0 1 -6,0 z" />
+</vector>

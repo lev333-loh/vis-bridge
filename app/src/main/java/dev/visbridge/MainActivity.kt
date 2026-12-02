@@ -4,9 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -18,9 +22,25 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : AppCompatActivity() {
 
+    private data class Palette(
+        val isDark: Boolean,
+        val bg: Int,
+        val surface: Int,
+        val surfaceAlt: Int,
+        val fg: Int,
+        val muted: Int,
+        val border: Int,
+        val accent: Int,
+        val onAccent: Int,
+        val danger: Int,
+        val dangerText: Int
+    )
+
+    private lateinit var palette: Palette
     private var selectedMode = VisService.Mode.VISUALIZER
     private var pendingStart = false
 
@@ -42,7 +62,7 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             pendingStart = false
-            errorText.text = "Нужно разрешение на микрофон для Visualizer(0). Либо выбери Playback Capture."
+            errorText.text = getString(R.string.err_mic)
             errorText.visibility = View.VISIBLE
         }
     }
@@ -66,7 +86,7 @@ class MainActivity : AppCompatActivity() {
             }
             ContextCompat.startForegroundService(this, svc)
         } else {
-            errorText.text = "Захват аудио отменён."
+            errorText.text = getString(R.string.err_capture_cancel)
             errorText.visibility = View.VISIBLE
         }
     }
@@ -78,28 +98,46 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        palette = resolvePalette(this)
+        window.statusBarColor = palette.bg
+        window.navigationBarColor = palette.bg
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !palette.isDark
+            isAppearanceLightNavigationBars = !palette.isDark
+        }
+
+        val prefs = getSharedPreferences(VisService.PREFS_NAME, MODE_PRIVATE)
+        val savedName = prefs.getString(VisService.KEY_MODE, VisService.Mode.VISUALIZER.name)
+        selectedMode = if (savedName == VisService.Mode.CAPTURE.name) {
+            VisService.Mode.CAPTURE
+        } else {
+            VisService.Mode.VISUALIZER
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#111318"))
-            setPadding(dp(20), dp(40), dp(20), dp(24))
+            setBackgroundColor(palette.bg)
+            setPadding(dp(20), dp(42), dp(20), dp(24))
         }
 
         val title = TextView(this).apply {
-            text = "VisBridge"
-            textSize = 26f
-            setTextColor(Color.parseColor("#F1F5F9"))
+            text = getString(R.string.app_name)
+            textSize = 28f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(palette.fg)
         }
         val subtitle = TextView(this).apply {
-            text = "Локальный WebSocket: ws://127.0.0.1:18765"
+            text = getString(R.string.subtitle)
             textSize = 13f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(4), 0, dp(20))
+            typeface = Typeface.MONOSPACE
+            setTextColor(palette.muted)
+            setPadding(0, dp(4), 0, dp(22))
         }
 
         val modeLabel = TextView(this).apply {
-            text = "Режим захвата звука"
+            text = getString(R.string.capture_mode)
             textSize = 13f
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(palette.muted)
             setPadding(0, 0, 0, dp(8))
         }
 
@@ -108,68 +146,74 @@ class MainActivity : AppCompatActivity() {
         }
 
         modeVisBtn = Button(this).apply {
-            text = "Visualizer (0)"
+            text = getString(R.string.mode_visualizer)
             isAllCaps = false
+            stateListAnimator = null
             setOnClickListener {
                 selectedMode = VisService.Mode.VISUALIZER
+                saveMode()
                 updateModeButtons()
             }
         }
         modeCapBtn = Button(this).apply {
-            text = "Playback Capture"
+            text = getString(R.string.mode_capture)
             isAllCaps = false
+            stateListAnimator = null
             setOnClickListener {
                 selectedMode = VisService.Mode.CAPTURE
+                saveMode()
                 updateModeButtons()
             }
         }
 
-        val btnParams1 = LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(8) }
-        val btnParams2 = LinearLayout.LayoutParams(0, dp(44), 1f)
+        val btnParams1 = LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(8) }
+        val btnParams2 = LinearLayout.LayoutParams(0, dp(46), 1f)
         modeRow.addView(modeVisBtn, btnParams1)
         modeRow.addView(modeCapBtn, btnParams2)
 
         val modeHint = TextView(this).apply {
-            text = "Visualizer — без диалога записи экрана. Если на прошивке (напр. с Dolby) полосы стоят на нуле, переключи на Playback Capture."
+            text = getString(R.string.mode_hint)
             textSize = 12f
-            setTextColor(Color.parseColor("#64748B"))
-            setPadding(0, dp(8), 0, dp(16))
+            setTextColor(palette.muted)
+            setPadding(0, dp(10), 0, dp(18))
         }
 
-        previewView = SpectrumPreviewView(this).apply {
-            background = roundBg("#181C24", 16)
+        previewView = SpectrumPreviewView(this, palette).apply {
+            background = cardBg(palette.surface, palette.border, 16)
         }
         val previewParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(150)
+            dp(160)
         ).apply {
-            bottomMargin = dp(16)
+            bottomMargin = dp(18)
         }
 
         statusText = TextView(this).apply {
-            text = "Остановлен"
+            text = getString(R.string.status_stopped)
             textSize = 16f
-            setTextColor(Color.parseColor("#E2E8F0"))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(palette.fg)
         }
         clientsText = TextView(this).apply {
-            text = "Подключено виджетов: 0"
+            text = getString(R.string.clients_fmt, 0)
             textSize = 13f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(4), 0, dp(12))
+            setTextColor(palette.muted)
+            setPadding(0, dp(4), 0, dp(14))
         }
         errorText = TextView(this).apply {
             textSize = 13f
-            setTextColor(Color.parseColor("#FCA5A5"))
+            setTextColor(palette.danger)
             visibility = View.GONE
             setPadding(0, 0, 0, dp(12))
         }
 
         toggleBtn = Button(this).apply {
-            text = "Запустить мост"
+            text = getString(R.string.btn_start)
             isAllCaps = false
             textSize = 16f
-            setTextColor(Color.parseColor("#0F172A"))
-            background = roundBg("#38BDF8", 14)
+            stateListAnimator = null
+            setTextColor(palette.onAccent)
+            background = roundBg(palette.accent, 14)
             setOnClickListener {
                 if (VisService.current.running) {
                     stopService(Intent(this@MainActivity, VisService::class.java))
@@ -189,7 +233,7 @@ class MainActivity : AppCompatActivity() {
         }
         val toggleParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(52)
+            dp(54)
         ).apply {
             topMargin = dp(8)
         }
@@ -219,8 +263,16 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    private fun saveMode() {
+        getSharedPreferences(VisService.PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putString(VisService.KEY_MODE, selectedMode.name)
+            .apply()
+    }
+
     private fun startSelectedMode() {
         pendingStart = false
+        saveMode()
         if (selectedMode == VisService.Mode.VISUALIZER) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED
@@ -246,11 +298,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         statusText.text = when {
-            snap.running && snap.mode == VisService.Mode.VISUALIZER -> "Работает · Visualizer (0)"
-            snap.running && snap.mode == VisService.Mode.CAPTURE -> "Работает · Playback Capture"
-            else -> "Остановлен"
+            snap.running && snap.mode == VisService.Mode.VISUALIZER -> getString(R.string.status_visualizer)
+            snap.running && snap.mode == VisService.Mode.CAPTURE -> getString(R.string.status_capture)
+            else -> getString(R.string.status_stopped)
         }
-        clientsText.text = "Подключено виджетов: ${snap.clients}"
+        clientsText.text = getString(R.string.clients_fmt, snap.clients)
 
         if (!snap.error.isNullOrBlank()) {
             errorText.text = snap.error
@@ -260,13 +312,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (snap.running) {
-            toggleBtn.text = "Остановить"
-            toggleBtn.setTextColor(Color.parseColor("#F8FAFC"))
-            toggleBtn.background = roundBg("#EF4444", 14)
+            toggleBtn.text = getString(R.string.btn_stop)
+            toggleBtn.setTextColor(palette.dangerText)
+            toggleBtn.background = roundBg(palette.danger, 14)
         } else {
-            toggleBtn.text = "Запустить мост"
-            toggleBtn.setTextColor(Color.parseColor("#0F172A"))
-            toggleBtn.background = roundBg("#38BDF8", 14)
+            toggleBtn.text = getString(R.string.btn_start)
+            toggleBtn.setTextColor(palette.onAccent)
+            toggleBtn.background = roundBg(palette.accent, 14)
         }
         modeVisBtn.isEnabled = !snap.running
         modeCapBtn.isEnabled = !snap.running
@@ -276,29 +328,129 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateModeButtons() {
         val isVis = selectedMode == VisService.Mode.VISUALIZER
-        modeVisBtn.background = roundBg(if (isVis) "#2563EB" else "#1E293B", 12)
-        modeVisBtn.setTextColor(Color.parseColor(if (isVis) "#FFFFFF" else "#94A3B8"))
+        modeVisBtn.background = if (isVis) {
+            roundBg(palette.accent, 12)
+        } else {
+            cardBg(palette.surfaceAlt, palette.border, 12)
+        }
+        modeVisBtn.setTextColor(if (isVis) palette.onAccent else palette.muted)
 
-        modeCapBtn.background = roundBg(if (!isVis) "#2563EB" else "#1E293B", 12)
-        modeCapBtn.setTextColor(Color.parseColor(if (!isVis) "#FFFFFF" else "#94A3B8"))
+        modeCapBtn.background = if (!isVis) {
+            roundBg(palette.accent, 12)
+        } else {
+            cardBg(palette.surfaceAlt, palette.border, 12)
+        }
+        modeCapBtn.setTextColor(if (!isVis) palette.onAccent else palette.muted)
     }
 
-    private fun roundBg(hex: String, radiusDp: Int): GradientDrawable {
+    private fun resolvePalette(context: Context): Palette {
+        val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            fun sys(id: Int): Int = ContextCompat.getColor(context, id)
+            return if (isDark) {
+                Palette(
+                    isDark = true,
+                    bg = sys(android.R.color.system_neutral1_900),
+                    surface = sys(android.R.color.system_neutral1_800),
+                    surfaceAlt = sys(android.R.color.system_neutral2_800),
+                    fg = sys(android.R.color.system_neutral1_50),
+                    muted = sys(android.R.color.system_neutral2_300),
+                    border = sys(android.R.color.system_neutral2_700),
+                    accent = sys(android.R.color.system_accent1_300),
+                    onAccent = sys(android.R.color.system_neutral1_900),
+                    danger = Color.parseColor("#E05D5D"),
+                    dangerText = Color.WHITE
+                )
+            } else {
+                Palette(
+                    isDark = false,
+                    bg = sys(android.R.color.system_neutral1_50),
+                    surface = sys(android.R.color.system_neutral1_100),
+                    surfaceAlt = sys(android.R.color.system_neutral2_100),
+                    fg = sys(android.R.color.system_neutral1_900),
+                    muted = sys(android.R.color.system_neutral2_600),
+                    border = sys(android.R.color.system_neutral2_200),
+                    accent = sys(android.R.color.system_accent1_600),
+                    onAccent = Color.WHITE,
+                    danger = Color.parseColor("#C94A4A"),
+                    dangerText = Color.WHITE
+                )
+            }
+        }
+
+        return if (isDark) {
+            Palette(
+                isDark = true,
+                bg = Color.parseColor("#141316"),
+                surface = Color.parseColor("#1E1C21"),
+                surfaceAlt = Color.parseColor("#252329"),
+                fg = Color.parseColor("#F1ECE6"),
+                muted = Color.parseColor("#A59B8F"),
+                border = Color.parseColor("#353139"),
+                accent = Color.parseColor("#C4A582"),
+                onAccent = Color.parseColor("#181512"),
+                danger = Color.parseColor("#E05D5D"),
+                dangerText = Color.WHITE
+            )
+        } else {
+            Palette(
+                isDark = false,
+                bg = Color.parseColor("#F4ECE1"),
+                surface = Color.parseColor("#EAE0D3"),
+                surfaceAlt = Color.parseColor("#E2D6C6"),
+                fg = Color.parseColor("#3D3328"),
+                muted = Color.parseColor("#7D6E5D"),
+                border = Color.parseColor("#CFC1AF"),
+                accent = Color.parseColor("#7C634B"),
+                onAccent = Color.WHITE,
+                danger = Color.parseColor("#C94A4A"),
+                dangerText = Color.WHITE
+            )
+        }
+    }
+
+    private fun roundBg(colorInt: Int, radiusDp: Int): GradientDrawable {
         return GradientDrawable().apply {
-            setColor(Color.parseColor(hex))
+            setColor(colorInt)
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+    }
+
+    private fun cardBg(fillColor: Int, strokeColor: Int, radiusDp: Int): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(fillColor)
+            setStroke(dp(1), strokeColor)
             cornerRadius = dp(radiusDp).toFloat()
         }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    private class SpectrumPreviewView(context: Context) : View(context) {
+    private class SpectrumPreviewView(
+        context: Context,
+        private val palette: Palette
+    ) : View(context) {
         private var bands = FloatArray(24)
-        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#38BDF8")
-        }
+        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val idlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155")
+            color = palette.border
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val lowAccent = Color.argb(
+                90,
+                Color.red(palette.accent),
+                Color.green(palette.accent),
+                Color.blue(palette.accent)
+            )
+            barPaint.shader = LinearGradient(
+                0f, h.toFloat(), 0f, 0f,
+                lowAccent, palette.accent,
+                Shader.TileMode.CLAMP
+            )
         }
 
         fun updateBands(next: FloatArray) {
@@ -308,7 +460,7 @@ class MainActivity : AppCompatActivity() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val pad = 24f
+            val pad = 28f
             val w = width - pad * 2
             val h = height - pad * 2
             if (w <= 0 || h <= 0 || bands.isEmpty()) return

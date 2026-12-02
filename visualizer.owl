@@ -1,21 +1,79 @@
 widget "live-visualizer" {
-  size: 6x1
+  size: 6x2
   minSize: 2x1
   padding: 0
+  requires { pacman: [] }
   meta {
-    description: "Live spectrum visualizer fed by VisBridge over ws://127.0.0.1:18765"
-    version: "1.1"
+    description: "60fps real-time audio spectrum visualizer driven by VisBridge over ws://127.0.0.1:18765"
+    version: "1.5"
     license: "MIT"
     category: "media"
-    owl: 19
+    owl: 21
   }
 
+  strings {
+    en {
+      title: "Live Visualizer"
+      wsOff: "WS off"
+      statusOn: "Connected to VisBridge"
+      statusOff: "VisBridge is not running"
+      howTo: "Install and start VisBridge to stream live 24-band FFT metadata from any Android music player."
+      openBridge: "Open VisBridge"
+      getBridge: "Download VisBridge APK"
+      openPlayer: "Open player"
+      idleLabel: "Fallback wave when bridge is off"
+      on: "On"
+      off: "Off"
+      closeBtn: "Close"
+    }
+    ru {
+      title: "Живой визуализатор"
+      wsOff: "WS off"
+      statusOn: "Подключено к VisBridge"
+      statusOff: "VisBridge не запущен"
+      howTo: "Установи и запусти VisBridge, чтобы передавать живой 24-полосный FFT-спектр из любого Android-плеера."
+      openBridge: "Открыть VisBridge"
+      getBridge: "Скачать VisBridge APK"
+      openPlayer: "Открыть плеер"
+      idleLabel: "Волна-заглушка без моста"
+      on: "Вкл"
+      off: "Выкл"
+      closeBtn: "Закрыть"
+    }
+  }
+
+  source m = android.media
   source vis = ws("ws://127.0.0.1:18765") json status
 
-  let bands = vis.open && vis.out != null ? vis.out : []
-  let live = len(bands) > 0
+  state target = range(24).map(_ => 0)
+  state smooth = range(24).map(_ => 0)
+  state idleWave = false persist
 
-  onTap: if live { media("open") } else { androidApp("dev.visbridge") }
+  let active = vis.open == true
+  let playing = m != null && m.playing == true
+  fps: active ? 60 : (idleWave && playing ? 20 : 1)
+
+  on vis each {
+    if value != null && len(value) > 0 {
+      target = range(24).map(i =>
+        pow(clamp(num(value[min(i, len(value) - 1)], 0), 0, 1), 1.3)
+      )
+    }
+  }
+
+  every frame {
+    if active {
+      let upRate = clamp(dt * 28, 0, 1)
+      let downRate = clamp(dt * 6.5, 0, 1)
+      smooth = range(24).map(i =>
+        target[i] > smooth[i]
+          ? lerp(smooth[i], target[i], upRate)
+          : lerp(smooth[i], target[i], downRate)
+      )
+    }
+  }
+
+  onTap: if active { media("open") } else { screen() }
 
   Box {
     fill: true
@@ -24,30 +82,40 @@ widget "live-visualizer" {
 
     Canvas {
       fill: true
-      let grad = linear(0, height, 0, 0, [alpha(accent, 0.35), accent])
-      if live {
-        let n = len(bands)
-        let gap = 2
-        let bw = max((width - gap * (n - 1)) / n, 1)
+      let n = 24
+      let gap = 2.5
+      let padX = 2
+      let usableW = max(width - padX * 2, 1)
+      let bw = max((usableW - gap * (n - 1)) / n, 1)
+      let grad = linear(0, height, 0, 0, [alpha(accent, 0.3), accent])
+
+      if active {
         for i in range(n) {
-          let x = i * (bw + gap)
-          let amp = clamp(num(bands[i], 0), 0, 1)
+          let x = padX + i * (bw + gap)
+          let amp = clamp(smooth[i], 0, 1)
           let h = max(amp * height * 0.92, 2)
-          rect(x, height - h, bw, h, fill: grad, radius: min(bw / 2, 2))
+          rect(x, height - h, bw, h, fill: grad, radius: min(bw / 2, 3))
+        }
+      } else if idleWave && playing {
+        for i in range(n) {
+          let t = i / (n - 1)
+          let x = padX + i * (bw + gap)
+          let env = 0.35 + 0.65 * pow(1 - t, 0.6)
+          let v = sin(time * (2.4 + (i % 5) * 0.7) + i * 1.3) * 0.5 + 0.5
+          let v2 = sin(time * (4.3 + (i % 3) * 0.9) + i * 2.1) * 0.5 + 0.5
+          let h = (0.06 + 0.88 * clamp(v * 0.6 + v2 * 0.4, 0, 1)) * env * height
+          rect(x, height - h, bw, h, fill: grad, radius: min(bw / 2, 3))
         }
       } else {
-        let n = 24
-        let gap = 2
-        let bw = max((width - gap * (n - 1)) / n, 1)
         let ih = max(height * 0.08, 3)
         for i in range(n) {
-          let x = i * (bw + gap)
-          rect(x, height - ih, bw, ih, fill: alpha(muted, 0.35), radius: min(bw / 2, 2))
+          let x = padX + i * (bw + gap)
+          rect(x, height - ih, bw, ih, fill: alpha(muted, 0.3), radius: min(bw / 2, 3))
         }
       }
     }
 
-    if !live {
+    if !active {
       Box {
         fill: true
         align: topEnd
@@ -56,12 +124,54 @@ widget "live-visualizer" {
           padding: [6, 2, 6, 2]
           radius: 6
           background: alpha(surface, 0.78)
-          onTap: androidApp("dev.visbridge")
+          onTap: screen()
           Row {
-            Text { text: "WS off"; style: label; color: muted }
+            Text { text: str.wsOff; style: label; color: muted }
           }
         }
       }
+    }
+  }
+
+  screen {
+    title: str.title
+    Column {
+      scroll: true
+      padding: 16
+      gap: 12
+
+      Text {
+        text: active ? str.statusOn : str.statusOff
+        style: title
+        color: active ? green : accent
+      }
+      Text { text: str.howTo; style: body; color: muted }
+
+      Row {
+        gap: 8
+        Button { text: str.openBridge; weight: 1; onTap: androidApp("dev.visbridge") }
+        Button { text: str.openPlayer; weight: 1; onTap: media("open") }
+      }
+
+      Button {
+        text: str.getBridge
+        fill: width
+        onTap: url("https://github.com/lev333-loh/vis-bridge/releases")
+      }
+
+      Row {
+        align: center
+        padding: [12, 8, 12, 8]
+        radius: 10
+        background: surface
+        Text { text: str.idleLabel; style: body; weight: 1 }
+        Button {
+          text: idleWave ? str.on : str.off
+          onTap: idleWave = !idleWave
+        }
+      }
+
+      Button { text: str.closeBtn; fill: width; onTap: close() }
     }
   }
 }

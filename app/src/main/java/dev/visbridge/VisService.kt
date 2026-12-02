@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -21,6 +22,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.service.quicksettings.TileService
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -37,6 +39,9 @@ class VisService : Service() {
     )
 
     companion object {
+        const val PREFS_NAME = "visbridge_prefs"
+        const val KEY_MODE = "capture_mode"
+
         const val ACTION_START_VISUALIZER = "dev.visbridge.START_VISUALIZER"
         const val ACTION_START_CAPTURE = "dev.visbridge.START_CAPTURE"
         const val ACTION_STOP = "dev.visbridge.STOP"
@@ -98,7 +103,7 @@ class VisService : Service() {
                 if (code == Activity.RESULT_OK && data != null) {
                     startCaptureMode(code, data)
                 } else {
-                    updateSnapshot { it.copy(running = false, mode = Mode.NONE, error = "Не получено разрешение на захват аудио") }
+                    updateSnapshot { it.copy(running = false, mode = Mode.NONE, error = getString(R.string.err_capture_cancel)) }
                     stopSelf()
                 }
             }
@@ -113,6 +118,7 @@ class VisService : Service() {
         stopAllCapture()
         wsServer.stop()
         updateSnapshot { Snapshot() }
+        requestTileUpdate()
         super.onDestroy()
     }
 
@@ -122,7 +128,7 @@ class VisService : Service() {
         stopAllCapture()
         activeMode = Mode.VISUALIZER
         startAsForeground(
-            "Режим Visualizer (ws://127.0.0.1:$WS_PORT)",
+            getString(R.string.status_visualizer),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         )
 
@@ -148,13 +154,14 @@ class VisService : Service() {
             updateSnapshot {
                 it.copy(running = true, mode = Mode.VISUALIZER, clients = wsServer.clientCount, error = null)
             }
+            requestTileUpdate()
         } catch (e: Exception) {
             stopAllCapture()
             updateSnapshot {
                 it.copy(
                     running = false,
                     mode = Mode.NONE,
-                    error = "Visualizer(0) не запустился: ${e.message ?: e.javaClass.simpleName}. Попробуй Playback Capture."
+                    error = "Visualizer(0): ${e.message ?: e.javaClass.simpleName}"
                 )
             }
             stopSelf()
@@ -166,16 +173,14 @@ class VisService : Service() {
         stopAllCapture()
         activeMode = Mode.CAPTURE
         startAsForeground(
-            "Режим Playback Capture (ws://127.0.0.1:$WS_PORT)",
+            getString(R.string.status_capture),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         )
 
         try {
             val pm = getSystemService(MediaProjectionManager::class.java)
             val projection = pm.getMediaProjection(resultCode, data)
-            if (projection == null) {
-                throw IllegalStateException("MediaProjection вернул null")
-            }
+                ?: throw IllegalStateException("MediaProjection is null")
             projection.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
                     mainHandler.post {
@@ -212,7 +217,7 @@ class VisService : Service() {
 
             if (record.state != AudioRecord.STATE_INITIALIZED) {
                 record.release()
-                throw IllegalStateException("AudioRecord не инициализировался")
+                throw IllegalStateException("AudioRecord init failed")
             }
 
             audioRecord = record
@@ -242,13 +247,14 @@ class VisService : Service() {
             updateSnapshot {
                 it.copy(running = true, mode = Mode.CAPTURE, clients = wsServer.clientCount, error = null)
             }
+            requestTileUpdate()
         } catch (e: Exception) {
             stopAllCapture()
             updateSnapshot {
                 it.copy(
                     running = false,
                     mode = Mode.NONE,
-                    error = "Playback Capture ошибка: ${e.message ?: e.javaClass.simpleName}"
+                    error = "Playback Capture: ${e.message ?: e.javaClass.simpleName}"
                 )
             }
             stopSelf()
@@ -297,6 +303,14 @@ class VisService : Service() {
         processor.reset()
         activeMode = Mode.NONE
         updateSnapshot { it.copy(running = false, mode = Mode.NONE, bands = FloatArray(24)) }
+        requestTileUpdate()
+    }
+
+    private fun requestTileUpdate() {
+        try {
+            TileService.requestListeningState(this, ComponentName(this, VisTileService::class.java))
+        } catch (_: Exception) {
+        }
     }
 
     private fun startAsForeground(text: String, fgsType: Int) {
@@ -323,12 +337,18 @@ class VisService : Service() {
         )
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("VisBridge активен")
+            .setSmallIcon(R.drawable.ic_tile)
+            .setContentTitle(getString(R.string.notif_title))
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(openIntent)
-            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Остановить", stopIntent).build())
+            .addAction(
+                Notification.Action.Builder(
+                    null as android.graphics.drawable.Icon?,
+                    getString(R.string.notif_stop),
+                    stopIntent
+                ).build()
+            )
             .build()
     }
 
@@ -336,7 +356,7 @@ class VisService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(
             CHANNEL_ID,
-            "Аудиомост для визуализатора",
+            getString(R.string.notif_channel),
             NotificationManager.IMPORTANCE_LOW
         )
         nm.createNotificationChannel(ch)
