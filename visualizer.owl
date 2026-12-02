@@ -2,10 +2,9 @@ widget "live-visualizer" {
   size: 6x2
   minSize: 2x1
   padding: 0
-  requires { pacman: [] }
   meta {
-    description: "60fps real-time audio spectrum visualizer driven by VisBridge over ws://127.0.0.1:18765"
-    version: "1.5"
+    description: "60fps real-time audio spectrum visualizer driven by VisBridge with Omarchy theme sync"
+    version: "1.6"
     license: "MIT"
     category: "media"
     owl: 21
@@ -43,6 +42,24 @@ widget "live-visualizer" {
   }
 
   source m = android.media
+  source omarchyTheme = cmd("""
+    t=$(sed -n 's/^[[:space:]]*theme[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' ~/.config/omalauncher/style/style.toml 2>/dev/null | head -n 1)
+    f="$HOME/.config/omarchy/themes/$t/colors.toml"
+    [ -n "$t" ] && [ -f "$f" ] || exit 0
+    awk -v name="$t" '
+      /^[[:space:]]*[a-zA-Z0-9_]+[[:space:]]*=[[:space:]]*"[^"]*"/ {
+        k = $1; v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); c[k] = v
+      }
+      END {
+        if (c["background"] == "" || c["foreground"] == "" || c["accent"] == "") exit 0
+        surf = (c["mode"] == "dark" && c["lighter_background"] != "") ? c["lighter_background"] : c["dark_background"]
+        surfAlt = (c["mode"] == "dark") ? c["dark_background"] : c["darker_background"]
+        printf "{\"name\":\"%s\",\"mode\":\"%s\",\"bg\":\"%s\",\"fg\":\"%s\",\"accent\":\"%s\",\"muted\":\"%s\",\"surface\":\"%s\",\"surfaceAlt\":\"%s\",\"border\":\"%s\",\"danger\":\"%s\"}\n",
+          name, c["mode"], c["background"], c["foreground"], c["accent"], c["muted"], surf, surfAlt, c["color8"], c["red"]
+      }
+    ' "$f"
+  """) every 10s json optional
+
   source vis = ws("ws://127.0.0.1:18765") json status
 
   state target = range(24).map(_ => 0)
@@ -52,6 +69,14 @@ widget "live-visualizer" {
   let active = vis.open == true
   let playing = m != null && m.playing == true
   fps: active ? 60 : (idleWave && playing ? 20 : 1)
+
+  when vis.open {
+    if omarchyTheme != null { send(vis, {type: "theme", theme: omarchyTheme}) }
+  }
+
+  on omarchyTheme first {
+    if vis.open && value != null { send(vis, {type: "theme", theme: value}) }
+  }
 
   on vis each {
     if value != null && len(value) > 0 {

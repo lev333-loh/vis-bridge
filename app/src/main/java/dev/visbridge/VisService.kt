@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.service.quicksettings.TileService
+import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -35,12 +36,15 @@ class VisService : Service() {
         val mode: Mode = Mode.NONE,
         val clients: Int = 0,
         val bands: FloatArray = FloatArray(24),
-        val error: String? = null
+        val error: String? = null,
+        val themeVersion: Int = 0
     )
 
     companion object {
         const val PREFS_NAME = "visbridge_prefs"
         const val KEY_MODE = "capture_mode"
+        const val KEY_OMARCHY_THEME = "omarchy_theme_json"
+        const val KEY_THEME_SOURCE = "theme_source"
 
         const val ACTION_START_VISUALIZER = "dev.visbridge.START_VISUALIZER"
         const val ACTION_START_CAPTURE = "dev.visbridge.START_CAPTURE"
@@ -83,9 +87,15 @@ class VisService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        wsServer = LocalWsServer(WS_PORT) { count ->
-            updateSnapshot { it.copy(clients = count) }
-        }
+        wsServer = LocalWsServer(
+            port = WS_PORT,
+            onClientsChanged = { count ->
+                updateSnapshot { it.copy(clients = count) }
+            },
+            onMessage = { msg ->
+                handleClientMessage(msg)
+            }
+        )
         wsServer.start()
     }
 
@@ -117,12 +127,30 @@ class VisService : Service() {
     override fun onDestroy() {
         stopAllCapture()
         wsServer.stop()
-        updateSnapshot { Snapshot() }
+        updateSnapshot { Snapshot(themeVersion = it.themeVersion) }
         requestTileUpdate()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun handleClientMessage(msg: String) {
+        try {
+            val obj = JSONObject(msg)
+            if (obj.optString("type") == "theme") {
+                val theme = obj.optJSONObject("theme") ?: return
+                if (theme.optString("bg").isNotEmpty() && theme.optString("accent").isNotEmpty()) {
+                    val json = theme.toString()
+                    val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    if (prefs.getString(KEY_OMARCHY_THEME, null) != json) {
+                        prefs.edit().putString(KEY_OMARCHY_THEME, json).apply()
+                        updateSnapshot { it.copy(themeVersion = it.themeVersion + 1) }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
 
     private fun startVisualizerMode() {
         stopAllCapture()

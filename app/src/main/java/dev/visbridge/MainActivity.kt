@@ -23,11 +23,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONObject
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
     private data class Palette(
         val isDark: Boolean,
+        val label: String,
         val bg: Int,
         val surface: Int,
         val surfaceAlt: Int,
@@ -43,6 +46,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var palette: Palette
     private var selectedMode = VisService.Mode.VISUALIZER
     private var pendingStart = false
+    private var appliedThemeVersion = -1
+    private var useMaterialOnly = false
 
     private lateinit var statusText: TextView
     private lateinit var clientsText: TextView
@@ -98,6 +103,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val prefs = getSharedPreferences(VisService.PREFS_NAME, MODE_PRIVATE)
+        useMaterialOnly = prefs.getString(VisService.KEY_THEME_SOURCE, "auto") == "material"
+        appliedThemeVersion = VisService.current.themeVersion
+
         palette = resolvePalette(this)
         window.statusBarColor = palette.bg
         window.navigationBarColor = palette.bg
@@ -106,7 +115,6 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = !palette.isDark
         }
 
-        val prefs = getSharedPreferences(VisService.PREFS_NAME, MODE_PRIVATE)
         val savedName = prefs.getString(VisService.KEY_MODE, VisService.Mode.VISUALIZER.name)
         selectedMode = if (savedName == VisService.Mode.CAPTURE.name) {
             VisService.Mode.CAPTURE
@@ -120,12 +128,38 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(20), dp(42), dp(20), dp(24))
         }
 
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+
         val title = TextView(this).apply {
             text = getString(R.string.app_name)
             textSize = 28f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(palette.fg)
         }
+        val titleParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+
+        val themeChip = TextView(this).apply {
+            text = palette.label
+            textSize = 11f
+            setTextColor(palette.muted)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = cardBg(palette.surface, palette.border, 10)
+            setOnClickListener {
+                val hasOmarchy = !prefs.getString(VisService.KEY_OMARCHY_THEME, null).isNullOrEmpty()
+                if (hasOmarchy) {
+                    val next = if (useMaterialOnly) "auto" else "material"
+                    prefs.edit().putString(VisService.KEY_THEME_SOURCE, next).apply()
+                    recreate()
+                }
+            }
+        }
+
+        headerRow.addView(title, titleParams)
+        headerRow.addView(themeChip)
+
         val subtitle = TextView(this).apply {
             text = getString(R.string.subtitle)
             textSize = 13f
@@ -238,7 +272,7 @@ class MainActivity : AppCompatActivity() {
             topMargin = dp(8)
         }
 
-        root.addView(title)
+        root.addView(headerRow)
         root.addView(subtitle)
         root.addView(modeLabel)
         root.addView(modeRow)
@@ -292,6 +326,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderState(snap: VisService.Snapshot) {
+        if (!useMaterialOnly && snap.themeVersion != appliedThemeVersion) {
+            appliedThemeVersion = snap.themeVersion
+            recreate()
+            return
+        }
+
         if (snap.running && snap.mode != VisService.Mode.NONE) {
             selectedMode = snap.mode
             updateModeButtons()
@@ -344,6 +384,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun resolvePalette(context: Context): Palette {
+        val prefs = context.getSharedPreferences(VisService.PREFS_NAME, MODE_PRIVATE)
+        if (!useMaterialOnly) {
+            val raw = prefs.getString(VisService.KEY_OMARCHY_THEME, null)
+            if (!raw.isNullOrEmpty()) {
+                parseOmarchyPalette(raw)?.let { return it }
+            }
+        }
+
         val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
@@ -352,6 +400,7 @@ class MainActivity : AppCompatActivity() {
             return if (isDark) {
                 Palette(
                     isDark = true,
+                    label = getString(R.string.theme_material),
                     bg = sys(android.R.color.system_neutral1_900),
                     surface = sys(android.R.color.system_neutral1_800),
                     surfaceAlt = sys(android.R.color.system_neutral2_800),
@@ -366,6 +415,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 Palette(
                     isDark = false,
+                    label = getString(R.string.theme_material),
                     bg = sys(android.R.color.system_neutral1_50),
                     surface = sys(android.R.color.system_neutral1_100),
                     surfaceAlt = sys(android.R.color.system_neutral2_100),
@@ -383,6 +433,7 @@ class MainActivity : AppCompatActivity() {
         return if (isDark) {
             Palette(
                 isDark = true,
+                label = getString(R.string.theme_material),
                 bg = Color.parseColor("#141316"),
                 surface = Color.parseColor("#1E1C21"),
                 surfaceAlt = Color.parseColor("#252329"),
@@ -397,6 +448,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             Palette(
                 isDark = false,
+                label = getString(R.string.theme_material),
                 bg = Color.parseColor("#F4ECE1"),
                 surface = Color.parseColor("#EAE0D3"),
                 surfaceAlt = Color.parseColor("#E2D6C6"),
@@ -409,6 +461,92 @@ class MainActivity : AppCompatActivity() {
                 dangerText = Color.WHITE
             )
         }
+    }
+
+    private fun parseOmarchyPalette(raw: String): Palette? {
+        return try {
+            val obj = JSONObject(raw)
+            val bg = parseHex(obj.optString("bg")) ?: return null
+            val fg = parseHex(obj.optString("fg")) ?: return null
+            val accent = parseHex(obj.optString("accent")) ?: return null
+            val mode = obj.optString("mode")
+            val isDark = when (mode) {
+                "dark" -> true
+                "light" -> false
+                else -> luminance(bg) < 0.48
+            }
+
+            val parsedSurface = parseHex(obj.optString("surface"))
+            val surface = if (parsedSurface != null && parsedSurface != bg) {
+                parsedSurface
+            } else {
+                blend(bg, fg, if (isDark) 0.08f else 0.06f)
+            }
+
+            val parsedSurfaceAlt = parseHex(obj.optString("surfaceAlt"))
+            val surfaceAlt = if (parsedSurfaceAlt != null && parsedSurfaceAlt != bg) {
+                parsedSurfaceAlt
+            } else {
+                blend(bg, fg, if (isDark) 0.14f else 0.10f)
+            }
+
+            val muted = parseHex(obj.optString("muted")) ?: blend(bg, fg, 0.58f)
+            val parsedBorder = parseHex(obj.optString("border"))
+            val border = if (parsedBorder != null && parsedBorder != bg) {
+                parsedBorder
+            } else {
+                blend(bg, fg, 0.22f)
+            }
+
+            val danger = parseHex(obj.optString("danger"))
+                ?: Color.parseColor(if (isDark) "#E05D5D" else "#C94A4A")
+
+            val name = obj.optString("name").ifBlank { "Omarchy" }
+            Palette(
+                isDark = isDark,
+                label = getString(R.string.theme_omarchy, name),
+                bg = bg,
+                surface = surface,
+                surfaceAlt = surfaceAlt,
+                fg = fg,
+                muted = muted,
+                border = border,
+                accent = accent,
+                onAccent = contrastText(accent),
+                danger = danger,
+                dangerText = contrastText(danger)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun parseHex(hex: String?): Int? {
+        val s = hex?.trim() ?: return null
+        if (!s.startsWith("#") || (s.length != 7 && s.length != 9)) return null
+        return try {
+            Color.parseColor(s)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun luminance(colorInt: Int): Double {
+        return (0.299 * Color.red(colorInt) +
+            0.587 * Color.green(colorInt) +
+            0.114 * Color.blue(colorInt)) / 255.0
+    }
+
+    private fun contrastText(bgColor: Int): Int {
+        return if (luminance(bgColor) < 0.52) Color.WHITE else Color.parseColor("#181512")
+    }
+
+    private fun blend(a: Int, b: Int, t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        val r = (Color.red(a) + (Color.red(b) - Color.red(a)) * k).roundToInt()
+        val g = (Color.green(a) + (Color.green(b) - Color.green(a)) * k).roundToInt()
+        val bl = (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k).roundToInt()
+        return Color.rgb(r, g, bl)
     }
 
     private fun roundBg(colorInt: Int, radiusDp: Int): GradientDrawable {

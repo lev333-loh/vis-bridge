@@ -17,4 +17,6 @@
     <string name="notif_channel">Аудиомост для визуализатора</string>
     <string name="notif_stop">Остановить</string>
     <string name="tile_label">VisBridge</string>
+    <string name="theme_omarchy">Тема: Omarchy (%1$s)</string>
+    <string name="theme_material">Тема: Material You</string>
 </resources>

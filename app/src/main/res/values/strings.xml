@@ -17,4 +17,6 @@
     <string name="notif_channel">Audio bridge for visualizer</string>
     <string name="notif_stop">Stop</string>
     <string name="tile_label">VisBridge</string>
+    <string name="theme_omarchy">Theme: Omarchy (%1$s)</string>
+    <string name="theme_material">Theme: Material You</string>
 </resources>

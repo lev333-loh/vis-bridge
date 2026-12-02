@@ -16,7 +16,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 class LocalWsServer(
     private val port: Int = 18765,
-    private val onClientsChanged: (Int) -> Unit = {}
+    private val onClientsChanged: (Int) -> Unit = {},
+    private val onMessage: (String) -> Unit = {}
 ) {
     private class Client(val socket: Socket, val out: OutputStream) {
         val writeLock = Any()
@@ -232,6 +233,12 @@ class LocalWsServer(
             }
 
             when (opcode) {
+                0x1 -> { // Text frame
+                    try {
+                        onMessage(String(payload, Charsets.UTF_8))
+                    } catch (_: Exception) {
+                    }
+                }
                 0x8 -> { // Close
                     try {
                         sendFrame(client, 0x88, ByteArray(0))
