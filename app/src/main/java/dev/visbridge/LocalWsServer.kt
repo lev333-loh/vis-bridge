@@ -12,6 +12,7 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class LocalWsServer(
     private val port: Int = 18765,
@@ -23,14 +24,48 @@ class LocalWsServer(
 
     private val running = AtomicBoolean(false)
     private val clients = CopyOnWriteArrayList<Client>()
+    private val pendingText = AtomicReference<String?>(null)
+    private val lastText = AtomicReference<String>("[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]")
+    private val sendLock = Object()
+
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
+    private var senderThread: Thread? = null
 
     val clientCount: Int
         get() = clients.size
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
+
+        senderThread = Thread({
+            while (running.get()) {
+                val text = synchronized(sendLock) {
+                    while (running.get() && pendingText.get() == null) {
+                        try {
+                            sendLock.wait()
+                        } catch (_: InterruptedException) {
+                            break
+                        }
+                    }
+                    pendingText.getAndSet(null)
+                } ?: continue
+
+                if (clients.isEmpty()) continue
+                val payload = text.toByteArray(Charsets.UTF_8)
+                for (c in clients) {
+                    try {
+                        sendFrame(c, 0x81, payload)
+                    } catch (_: Exception) {
+                        removeClient(c)
+                    }
+                }
+            }
+        }, "ws-sender").apply {
+            isDaemon = true
+            start()
+        }
+
         acceptThread = Thread({
             try {
                 val ss = ServerSocket()
@@ -60,6 +95,9 @@ class LocalWsServer(
 
     fun stop() {
         running.set(false)
+        synchronized(sendLock) {
+            sendLock.notifyAll()
+        }
         try {
             serverSocket?.close()
         } catch (_: Exception) {
@@ -73,14 +111,11 @@ class LocalWsServer(
     }
 
     fun broadcast(text: String) {
-        if (clients.isEmpty()) return
-        val payload = text.toByteArray(Charsets.UTF_8)
-        for (c in clients) {
-            try {
-                sendFrame(c, 0x81, payload)
-            } catch (_: Exception) {
-                removeClient(c)
-            }
+        lastText.set(text)
+        if (!running.get() || clients.isEmpty()) return
+        pendingText.set(text)
+        synchronized(sendLock) {
+            sendLock.notifyAll()
         }
     }
 
@@ -122,6 +157,7 @@ class LocalWsServer(
             clients.add(c)
             onClientsChanged(clients.size)
 
+            sendFrame(c, 0x81, lastText.get().toByteArray(Charsets.UTF_8))
             readClientFrames(input, c)
         } catch (_: Exception) {
         } finally {

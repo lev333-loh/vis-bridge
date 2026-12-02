@@ -3,22 +3,19 @@ widget "live-visualizer" {
   minSize: 2x1
   padding: 0
   meta {
-    description: "Live spectrum visualizer fed by VisBridge over ws://127.0.0.1:18765, with idle fallback"
-    version: "1.0"
+    description: "Live spectrum visualizer fed by VisBridge over ws://127.0.0.1:18765"
+    version: "1.1"
     license: "MIT"
     category: "media"
     owl: 19
   }
 
-  source m = android.media
   source vis = ws("ws://127.0.0.1:18765") json status
 
   let bands = vis.open && vis.out != null ? vis.out : []
   let live = len(bands) > 0
-  let playing = m != null && m.playing == true
-  fps: !live && playing ? 20 : 1
 
-  onTap: media("open")
+  onTap: if live { media("open") } else { androidApp("dev.visbridge") }
 
   Box {
     fill: true
@@ -39,28 +36,18 @@ widget "live-visualizer" {
           rect(x, height - h, bw, h, fill: grad, radius: min(bw / 2, 2))
         }
       } else {
-        let n = clamp(round(width / 10), 12, 48)
-        let gap = 1
+        let n = 24
+        let gap = 2
         let bw = max((width - gap * (n - 1)) / n, 1)
+        let ih = max(height * 0.08, 3)
         for i in range(n) {
-          let t = n > 1 ? i / (n - 1) : 0
           let x = i * (bw + gap)
-          if playing {
-            let env = 0.35 + 0.65 * pow(1 - t, 0.6)
-            let v = sin(time * (2.4 + (i % 5) * 0.7) + i * 1.3) * 0.5 + 0.5
-            let v2 = sin(time * (4.3 + (i % 3) * 0.9) + i * 2.1) * 0.5 + 0.5
-            let amp = clamp(v * 0.6 + v2 * 0.4, 0, 1)
-            let h = (0.06 + 0.88 * amp) * env * height
-            rect(x, height - h, bw, h, fill: grad, radius: min(bw / 2, 2))
-          } else {
-            let ih = max(height * 0.05, 2)
-            rect(x, height - ih, bw, ih, fill: grad, radius: min(bw / 2, 2))
-          }
+          rect(x, height - ih, bw, ih, fill: alpha(muted, 0.35), radius: min(bw / 2, 2))
         }
       }
     }
 
-    if !vis.open {
+    if !live {
       Box {
         fill: true
         align: topEnd
@@ -70,7 +57,9 @@ widget "live-visualizer" {
           radius: 6
           background: alpha(surface, 0.78)
           onTap: androidApp("dev.visbridge")
-          Text { text: "WS"; style: label; color: muted }
+          Row {
+            Text { text: "WS off"; style: label; color: muted }
+          }
         }
       }
     }
